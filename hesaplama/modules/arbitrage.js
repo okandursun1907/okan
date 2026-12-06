@@ -4,7 +4,7 @@
     a: 'JP', b: 'TR', srcA: 'policy', srcB: 'bank', sprA: 1.5, sprB: 0,
     rA: null, rB: null, manA: false, manB: false,
     amount: 1000000, months: 12, spot: null, manSpot: false,
-    fxCost: 0.2, tax: 0, scen: 'ppp', manualDep: 10, fwd: null
+    fxCost: 0.2, tax: 0, scen: 'hist', manualDep: 10, fwd: null
   };
   const SOURCES = [['bank', 'Banka mevduat faizi'], ['policy', 'Politika faizi'], ['deposit', 'Mevduat faizi'], ['lending', 'Kredi faizi']];
   const ccyA = () => FIN.byIso[S.a].ccy, ccyB = () => FIN.byIso[S.b].ccy;
@@ -56,6 +56,11 @@
   function expectedST(p) {
     const T = p.months / 12;
     if (p.scen === 'const') return { ST: p.spot, label: 'Kur sabit kalırsa' };
+    if (p.scen === 'hist') {
+      const hA = FIN.fxTrend(ccyA()), hB = FIN.fxTrend(ccyB());
+      if (hA && hB) return { ST: p.spot * Math.pow((1 + hB.cagr) / (1 + hA.cagr), T), label: `Son ${FIN.FX_YEARS} yılın ortalama kur trendiyle (${ccyB()}/USD %${FIN.num(hB.cagr * 100, 1)}, ${ccyA()}/USD %${FIN.num(hA.cagr * 100, 1)} yıllık)` };
+      return { ST: p.spot, label: 'Kur geçmişi yok → kur sabit varsayıldı' };
+    }
     if (p.scen === 'manual') return { ST: p.spot * Math.pow(1 + p.manualDep / 100, T), label: `${ccyB()} yıllık %${FIN.num(p.manualDep, 1)} değer kaybederse` };
     if (p.scen === 'forward') {
       if (p.fwd > 0) return { ST: p.fwd, label: 'Piyasa forward kuruyla (kur riski kapatılmış)' };
@@ -172,6 +177,7 @@
             <label>Faiz geliri vergisi (%)<input id="arTax" type="number" step="0.5" value="${S.tax}"></label>
           </div>
           <label>Vade sonu kur senaryosu<select id="arScen">
+            <option value="hist" ${S.scen === 'hist' ? 'selected' : ''}>Son 5 yılın ortalama kur değişimi</option>
             <option value="ppp" ${S.scen === 'ppp' ? 'selected' : ''}>Enflasyon farkı kadar değişir (PPP)</option>
             <option value="const" ${S.scen === 'const' ? 'selected' : ''}>Kur sabit kalır</option>
             <option value="manual" ${S.scen === 'manual' ? 'selected' : ''}>Yıllık değer kaybını ben gireyim</option>

@@ -40,7 +40,7 @@ is never exposed to the browser.
 
 Standalone, modular calculator site served at `/hesaplama/`.
 
-- `hesaplama/modules/tvm.js` — Paranın zaman değeri: ülkenin büyük bir özel bankasının mevduat faiziyle faiz geliri, enflasyondan arındırılmış değer, hesap tablosu, CSV, ülkeler arası karşılaştırma. Banka faizleri `hesaplama/data/banks.js` içinde elle güncellenir (tarih + kaynak linki).
+- `hesaplama/modules/tvm.js` — Paranın zaman değeri: ülkenin büyük bir özel bankasının mevduat faiziyle faiz geliri, enflasyondan arındırılmış değer, hesap tablosu, CSV, ülkeler arası karşılaştırma. Banka faizleri `hesaplama/data/banks.js`, faiz vergisi oranları `hesaplama/data/taxes.js` içinde elle güncellenir. Dolar karşılığı vade başı/sonu, kur tahmini son 5 yılın yıllık ortalama kur değişimine göre.
 - `hesaplama/modules/arbitrage.js` — Faiz arbitrajı / carry trade: borç ülkesi vs yatırım ülkesi, başabaş kur, teorik forward (CIP), kur senaryoları, tüm ülkeler fırsat taraması.
 - `hesaplama/modules/upcoming.js` — planned modules (mortgage, off-plan installments, rent-covered mortgage). Add a new module by creating a file that calls `FIN.register({ id, icon, title, render, mount, onData })` and including it in `hesaplama/index.html`.
 
@@ -49,4 +49,5 @@ Live data:
 - Inflation: IMF WEO current-year via `GET /api/inflation` (`api/inflation.js`); World Bank latest annual CPI as fallback.
 - Deposit / lending rates and CPI inflation: World Bank API (fetched in the browser, latest annual value).
 - FX: open.er-api.com (fallback: Frankfurter / ECB).
+- 5-year FX trend: Frankfurter / ECB historical rate 5 years ago vs today; World Bank PA.NUS.FCRF annual averages for currencies ECB does not publish.
 - If a source is unreachable, `hesaplama/data/countries.js` fallback rates are used and marked with ⚠️.

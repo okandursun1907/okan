@@ -21,7 +21,7 @@ FIN.countryOptions = (selected) => FIN.COUNTRIES.map(c =>
 // FIN.data[iso2] = { policy, deposit, lending, inflation } ; her biri { value, date, src, live }
 FIN.data = {};
 FIN.fx = { base: 'USD', rates: null, date: null, live: false };
-FIN.status = { policy: 'bekliyor', wb: 'bekliyor', fx: 'bekliyor', infl: 'bekliyor' };
+FIN.status = { policy: 'bekliyor', wb: 'bekliyor', fx: 'bekliyor', infl: 'bekliyor', fxh: 'bekliyor' };
 
 function seedFallback() {
   for (const c of FIN.COUNTRIES) {
@@ -135,10 +135,54 @@ async function loadInflation() {
   } catch { FIN.status.infl = 'World Bank (geçen yıl) – IMF erişilemedi'; }
 }
 
+// Son 5 yılın yıllık ortalama kur değişimi (yerel para / USD). Pozitif = yerel para değer kaybetmiş.
+FIN.fxHist = {};
+FIN.FX_YEARS = 5;
+async function loadFxHistory() {
+  const d = new Date(); d.setUTCFullYear(d.getUTCFullYear() - FIN.FX_YEARS);
+  const date = d.toISOString().slice(0, 10);
+  const ccys = [...new Set(FIN.COUNTRIES.map(c => c.ccy))].filter(c => c !== 'USD');
+  // 1) ECB / Frankfurter: 5 yıl önceki gün ile bugünkü kur
+  let past = null, pastDate = date;
+  for (const url of [`https://api.frankfurter.dev/v1/${date}?base=USD`, `https://api.frankfurter.app/${date}?from=USD`]) {
+    try { const j = await fetchJson(url); if (j && j.rates) { past = j.rates; pastDate = j.date || date; break; } } catch { /* sonraki */ }
+  }
+  if (past) {
+    const yrs = (Date.now() - Date.parse(pastDate)) / (365.25 * 864e5);
+    for (const c of ccys) {
+      const now = FIN.fx.rates && FIN.fx.rates[c];
+      if (past[c] && now) FIN.fxHist[c] = { cagr: Math.pow(now / past[c], 1 / yrs) - 1, from: past[c], fromDate: pastDate, src: 'ECB (Frankfurter)' };
+    }
+  }
+  // 2) Eksik para birimleri için World Bank yıllık ortalama resmi kur (PA.NUS.FCRF)
+  const missing = FIN.COUNTRIES.filter(c => c.ccy !== 'USD' && !FIN.fxHist[c.ccy] && c.wb !== 'EMU');
+  if (missing.length) {
+    try {
+      const y = new Date().getUTCFullYear();
+      const j = await fetchJson(`https://api.worldbank.org/v2/country/${missing.map(c => c.wb).join(';')}/indicator/PA.NUS.FCRF?format=json&date=${y - 8}:${y}&per_page=1000`);
+      const rows = Array.isArray(j) && Array.isArray(j[1]) ? j[1] : [];
+      for (const c of missing) {
+        if (FIN.fxHist[c.ccy]) continue;
+        const pts = rows.filter(r => r.countryiso3code === c.wb && r.value != null).sort((a, b) => b.date - a.date);
+        if (!pts.length) continue;
+        const last = pts[0], first = pts.find(r => +r.date <= +last.date - FIN.FX_YEARS);
+        if (!first) continue;
+        const yrs = +last.date - +first.date;
+        FIN.fxHist[c.ccy] = { cagr: Math.pow(last.value / first.value, 1 / yrs) - 1, from: first.value, fromDate: first.date, to: last.value, toDate: last.date, src: 'World Bank yıllık ort.' };
+      }
+    } catch { /* yok say */ }
+  }
+  FIN.fxHist.USD = { cagr: 0, src: '—' };
+  const n = Object.keys(FIN.fxHist).length - 1;
+  FIN.status.fxh = n ? `canlı (${n} para birimi)` : 'erişilemedi';
+}
+FIN.fxTrend = ccy => FIN.fxHist[ccy] || null;
+
 FIN.loadAll = async () => {
   seedFallback();
   FIN.renderStatus();
   await Promise.all([loadPolicyRates(), loadWorldBank(), loadFx(), loadInflation()]);
+  await loadFxHistory();
   FIN.renderStatus();
   document.dispatchEvent(new CustomEvent('fin:data'));
 };
@@ -151,6 +195,7 @@ FIN.renderStatus = () => {
     <span><b>Mevduat faizi:</b> banka tablosu${FIN.BANKS ? ` (${Object.keys(FIN.BANKS).length} ülke)` : ''}</span>
     <span><b>Enflasyon:</b> ${FIN.esc(FIN.status.infl)}</span>
     <span><b>World Bank:</b> ${FIN.esc(FIN.status.wb)}</span>
+    <span><b>5 yıllık kur trendi:</b> ${FIN.esc(FIN.status.fxh)}</span>
     <span><b>Döviz kuru:</b> ${FIN.esc(FIN.status.fx)}${FIN.fx.date ? ' · ' + FIN.esc(FIN.fx.date) : ''}</span>`;
 };
 

@@ -47,3 +47,4 @@ button.link{border:0;background:none;color:var(--acc);padding:0;margin:0 0 12px;
 .tbl tr.total td{border-top:2px solid var(--line);background:#f8fafc;font-weight:600}
 .tbl td.left{text-align:left;white-space:normal;max-width:260px}
 .hint a{color:var(--acc)}
+.kpi small{display:block;font-size:11.5px;color:var(--mut)}
