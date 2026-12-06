@@ -43,6 +43,7 @@ Standalone, modular calculator site served at `/hesaplama/`.
 - `hesaplama/modules/tvm.js` — Paranın zaman değeri: ülkenin büyük bir özel bankasının mevduat faiziyle faiz geliri, enflasyondan arındırılmış değer, hesap tablosu, CSV, ülkeler arası karşılaştırma. Banka faizleri `hesaplama/data/banks.js`, faiz vergisi oranları `hesaplama/data/taxes.js` içinde elle güncellenir. Dolar karşılığı vade başı/sonu, kur tahmini son 5 yılın yıllık ortalama kur değişimine göre.
 - `hesaplama/modules/arbitrage.js` — Faiz arbitrajı / carry trade: borç ülkesi vs yatırım ülkesi, başabaş kur, teorik forward (CIP), kur senaryoları, tüm ülkeler fırsat taraması.
 - `hesaplama/modules/inflation.js` — Enflasyon hesabı (eğitim): borç alınan/verilen tutarın süre sonundaki bugünkü değeri, ülkelerin enflasyon tablosu.
+- `hesaplama/modules/guide.js` — Kullanım kılavuzu ve teori (paranın zaman değeri, enflasyon, devlet borcu, faiz arbitrajı); yazdırılabilir.
 - `hesaplama/modules/upcoming.js` — planned modules (mortgage, off-plan installments, rent-covered mortgage). Add a new module by creating a file that calls `FIN.register({ id, icon, title, render, mount, onData })` and including it in `hesaplama/index.html`.
 
 Live data:
