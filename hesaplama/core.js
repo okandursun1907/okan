@@ -21,7 +21,7 @@ FIN.countryOptions = (selected) => FIN.COUNTRIES.map(c =>
 // FIN.data[iso2] = { policy, deposit, lending, inflation } ; her biri { value, date, src, live }
 FIN.data = {};
 FIN.fx = { base: 'USD', rates: null, date: null, live: false };
-FIN.status = { policy: 'bekliyor', wb: 'bekliyor', fx: 'bekliyor' };
+FIN.status = { policy: 'bekliyor', wb: 'bekliyor', fx: 'bekliyor', infl: 'bekliyor' };
 
 function seedFallback() {
   for (const c of FIN.COUNTRIES) {
@@ -106,18 +106,39 @@ FIN.cross = (from, to) => {
 FIN.rate = (iso, kind) => {
   const d = FIN.data[iso];
   if (!d) return null;
+  if (kind === 'inflation') return d.inflImf || d.inflation || null;
+  if (kind === 'bank') {
+    const b = FIN.BANKS && FIN.BANKS[iso];
+    if (b) return { value: b.rate, date: b.date, src: b.bank, product: b.product, url: b.url, comp: b.comp, live: true, bank: true };
+    if (d.deposit) return { ...d.deposit, note: 'Bu ülke için banka verisi yok → ülke ortalama mevduat faizi' };
+    if (d.policy) return { ...d.policy, note: 'Bu ülke için banka verisi yok → politika faizi' };
+    return null;
+  }
   const pick = d[kind];
   if (pick) return pick;
   // Mevduat/kredi verisi yoksa politika faizine düş
-  if (kind !== 'inflation' && d.policy) return { ...d.policy, note: `${kind === 'deposit' ? 'Mevduat' : 'Kredi'} verisi yok → politika faizi` };
+  if (d.policy) return { ...d.policy, note: `${kind === 'deposit' ? 'Mevduat' : 'Kredi'} verisi yok → politika faizi` };
   return null;
 };
-FIN.rateLabel = r => r ? `${FIN.pct(r.value)} · ${FIN.esc(r.src)} · ${FIN.esc(r.date)}${r.note ? ' · ' + FIN.esc(r.note) : ''}${r.live ? '' : ' ⚠️'}` : 'veri yok';
+FIN.rateLabel = r => r ? `${FIN.pct(r.value)} · ${r.url ? `<a href="${FIN.esc(r.url)}" target="_blank" rel="noopener">${FIN.esc(r.src)}</a>` : FIN.esc(r.src)}${r.product ? ' – ' + FIN.esc(r.product) : ''} · ${FIN.esc(r.date)}${r.note ? ' · ' + FIN.esc(r.note) : ''}${r.live ? '' : ' ⚠️'}` : 'veri yok';
+
+async function loadInflation() {
+  const codes = [...new Set(FIN.COUNTRIES.map(c => c.imf || c.wb))];
+  try {
+    const j = await fetchJson('/api/inflation?codes=' + codes.join(','), 20000);
+    let n = 0;
+    for (const c of FIN.COUNTRIES) {
+      const r = j.inflation[c.imf || c.wb];
+      if (r) { FIN.data[c.iso2].inflImf = { value: r.value, date: `${r.year} (IMF WEO)`, src: 'IMF', live: true }; n++; }
+    }
+    FIN.status.infl = n ? `canlı (IMF, ${n} ülke)` : 'World Bank (geçen yıl)';
+  } catch { FIN.status.infl = 'World Bank (geçen yıl) – IMF erişilemedi'; }
+}
 
 FIN.loadAll = async () => {
   seedFallback();
   FIN.renderStatus();
-  await Promise.all([loadPolicyRates(), loadWorldBank(), loadFx()]);
+  await Promise.all([loadPolicyRates(), loadWorldBank(), loadFx(), loadInflation()]);
   FIN.renderStatus();
   document.dispatchEvent(new CustomEvent('fin:data'));
 };
@@ -127,7 +148,9 @@ FIN.renderStatus = () => {
   if (!el) return;
   el.innerHTML = `
     <span><b>Politika faizi:</b> ${FIN.esc(FIN.status.policy)}</span>
-    <span><b>Mevduat/Kredi/Enflasyon:</b> ${FIN.esc(FIN.status.wb)}</span>
+    <span><b>Mevduat faizi:</b> banka tablosu${FIN.BANKS ? ` (${Object.keys(FIN.BANKS).length} ülke)` : ''}</span>
+    <span><b>Enflasyon:</b> ${FIN.esc(FIN.status.infl)}</span>
+    <span><b>World Bank:</b> ${FIN.esc(FIN.status.wb)}</span>
     <span><b>Döviz kuru:</b> ${FIN.esc(FIN.status.fx)}${FIN.fx.date ? ' · ' + FIN.esc(FIN.fx.date) : ''}</span>`;
 };
 

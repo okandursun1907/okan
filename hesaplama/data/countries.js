@@ -8,7 +8,7 @@ FIN.COUNTRIES = [
   // iso2, wb (World Bank kodu), bis (BIS REF_AREA), para birimi, ad, bayrak, fb = yedek politika faizi
   { iso2: 'TR', wb: 'TUR', bis: 'TR', ccy: 'TRY', name: 'Türkiye', flag: '🇹🇷', fb: 38.0 },
   { iso2: 'US', wb: 'USA', bis: 'US', ccy: 'USD', name: 'ABD', flag: '🇺🇸', fb: 3.75 },
-  { iso2: 'XM', wb: 'EMU', bis: 'XM', ccy: 'EUR', name: 'Euro Bölgesi', flag: '🇪🇺', fb: 2.0 },
+  { iso2: 'XM', wb: 'EMU', imf: 'EURO', bis: 'XM', ccy: 'EUR', name: 'Euro Bölgesi', flag: '🇪🇺', fb: 2.0 },
   { iso2: 'GB', wb: 'GBR', bis: 'GB', ccy: 'GBP', name: 'Birleşik Krallık', flag: '🇬🇧', fb: 3.75 },
   { iso2: 'JP', wb: 'JPN', bis: 'JP', ccy: 'JPY', name: 'Japonya', flag: '🇯🇵', fb: 0.75 },
   { iso2: 'CH', wb: 'CHE', bis: 'CH', ccy: 'CHF', name: 'İsviçre', flag: '🇨🇭', fb: 0.0 },

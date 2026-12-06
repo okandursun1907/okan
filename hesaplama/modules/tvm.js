@@ -1,207 +1,169 @@
-// Modül: Paranın Zaman Değeri
+// Modül: Paranın Zaman Değeri — vatandaşın ulaşabildiği banka mevduat faiziyle
 (() => {
-  const S = {
-    country: 'TR', source: 'policy', rate: null, manual: false,
-    mode: 'fv', amount: 100000, pmt: 0, target: 1000000, years: 5, freq: 12, tax: 0, inflOn: true, infl: null, inflManual: false,
-    view: 'year'
-  };
+  const S = { country: 'TR', amount: 1000000, years: 1, tax: 0, rate: null, manual: false, infl: null, inflManual: false };
 
-  const FREQS = [[1, 'Yıllık'], [2, '6 aylık'], [4, '3 aylık'], [12, 'Aylık'], [365, 'Günlük']];
-  const SOURCES = [['policy', 'Merkez bankası politika faizi'], ['deposit', 'Mevduat faizi (World Bank)'], ['lending', 'Kredi faizi (World Bank)']];
+  const comp = () => { const r = FIN.rate(S.country, 'bank'); return (r && r.comp) || 1; };
+
+  function countrySelect() {
+    const has = FIN.COUNTRIES.filter(c => FIN.BANKS[c.iso2]);
+    const no = FIN.COUNTRIES.filter(c => !FIN.BANKS[c.iso2]);
+    const opt = c => `<option value="${c.iso2}" ${c.iso2 === S.country ? 'selected' : ''}>${c.flag} ${FIN.esc(c.name)} (${c.ccy})</option>`;
+    return `<optgroup label="Banka mevduat faizi olan ülkeler">${has.map(opt).join('')}</optgroup>
+            <optgroup label="Diğer (ülke ortalaması)">${no.map(opt).join('')}</optgroup>`;
+  }
 
   function syncRate() {
-    const r = FIN.rate(S.country, S.source);
-    if (!S.manual && r) S.rate = r.value;
+    const r = FIN.rate(S.country, 'bank');
+    if (!S.manual) S.rate = r ? r.value : 0;
     const inf = FIN.rate(S.country, 'inflation');
     if (!S.inflManual) S.infl = inf ? inf.value : 0;
-    const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
-    set('tvmRate', S.rate == null ? '' : +(+S.rate).toFixed(4));
-    set('tvmInfl', S.infl == null ? '' : +(+S.infl).toFixed(2));
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v == null ? '' : +(+v).toFixed(3); };
+    set('tvmRate', S.rate); set('tvmInfl', S.infl);
     const info = document.getElementById('tvmRateInfo');
-    if (info) info.innerHTML = (S.manual ? '✍️ Elle girildi · ' : '') + 'Kaynak: ' + FIN.rateLabel(r);
+    if (info) info.innerHTML = (S.manual ? '✍️ Elle girildi · Tablodaki: ' : '🏦 ') + FIN.rateLabel(r) +
+      (r && r.comp > 1 ? ` · yılda ${r.comp} kez faiz eklenir` : '');
     const ii = document.getElementById('tvmInflInfo');
-    if (ii) ii.innerHTML = (S.inflManual ? '✍️ Elle girildi · ' : '') + 'Son yıllık TÜFE: ' + FIN.rateLabel(inf);
+    if (ii) ii.innerHTML = (S.inflManual ? '✍️ Elle girildi · ' : '') + 'Yıllık enflasyon: ' + FIN.rateLabel(inf);
+    FIN.$$('.ccyTag').forEach(e => e.textContent = FIN.byIso[S.country].ccy);
   }
 
   function compute() {
-    const m = S.freq, n = Math.max(1, Math.round(S.years * m));
-    const i = (S.rate || 0) / 100 / m;
-    const iNet = i * (1 - S.tax / 100);
-    const pi = S.inflOn ? (S.infl || 0) / 100 : 0;
-    let pv = S.amount, pmt = S.pmt;
-    const g = Math.pow(1 + iNet, n);
-    const annuity = iNet === 0 ? n : (g - 1) / iNet;
-    if (S.mode === 'pv') { pv = S.target / g; pmt = 0; }
-    if (S.mode === 'pmt') { pmt = (S.target - S.amount * g) / annuity; pv = S.amount; }
+    const m = comp(), Y = S.years, P = S.amount;
+    const i = S.rate / 100 / m, iNet = i * (1 - S.tax / 100), pi = S.infl / 100;
+    const fv = P * Math.pow(1 + iNet, Y * m);
+    const grossInt = (P * Math.pow(1 + i, Y * m) - P);
+    const netInt = fv - P;
+    const realFv = fv / Math.pow(1 + pi, Y);
+    const realGain = realFv - P;
+    const realAnn = Math.pow(realFv / P, 1 / Y) - 1;
+    // Tablo: dönemler (yılda m kez), çok uzunsa yıllık
+    const step = Y * m <= 60 ? 1 / m : 1;
     const rows = [];
-    let bal = pv, totInt = 0, totTax = 0, totPmt = 0;
-    for (let k = 1; k <= n; k++) {
-      const start = bal;
-      const gross = start * i;
-      const tax = gross * S.tax / 100;
-      bal = start + gross - tax + pmt; // dönem sonu ödeme
-      totInt += gross; totTax += tax; totPmt += pmt;
-      const t = k / m;
-      rows.push({ k, t, start, pmt, gross, tax, end: bal, real: bal / Math.pow(1 + pi, t), invested: pv + totPmt });
+    let prev = P;
+    for (let t = step; t <= Y + 1e-9; t += step) {
+      const end = P * Math.pow(1 + iNet, t * m);
+      const gross = (end - prev) / (1 - S.tax / 100 || 1);
+      rows.push({ t, start: prev, gross, tax: gross * S.tax / 100, end, real: end / Math.pow(1 + pi, t) });
+      prev = end;
     }
-    const fv = bal;
-    const realFv = fv / Math.pow(1 + pi, n / m);
-    const ear = Math.pow(1 + i, m) - 1;
-    const earNet = Math.pow(1 + iNet, m) - 1;
-    const realRate = (1 + earNet) / (1 + pi) - 1;
-    return { n, m, pv, pmt, fv, realFv, totInt, totTax, totPmt, ear, earNet, realRate, rows };
+    if (rows.length && Math.abs(rows.at(-1).t - Y) > 1e-9) { // kesirli son dönem
+      const end = fv; const gross = (end - prev) / (1 - S.tax / 100 || 1);
+      rows.push({ t: Y, start: prev, gross, tax: gross * S.tax / 100, end, real: realFv });
+    }
+    return { m, fv, grossInt, netInt, realFv, realGain, realAnn, ear: Math.pow(1 + i, m) - 1, lossToInfl: fv - realFv, rows, step };
   }
 
-  function yearly(rows, m) {
-    if (m === 1) return rows;
-    const out = [];
-    for (let y = 0; y * m < rows.length; y++) {
-      const chunk = rows.slice(y * m, (y + 1) * m);
-      out.push({
-        k: y + 1, t: chunk.at(-1).t, start: chunk[0].start,
-        pmt: chunk.reduce((a, r) => a + r.pmt, 0), gross: chunk.reduce((a, r) => a + r.gross, 0),
-        tax: chunk.reduce((a, r) => a + r.tax, 0), end: chunk.at(-1).end, real: chunk.at(-1).real, invested: chunk.at(-1).invested
-      });
-    }
-    return out;
+  function periodLabel(t, step) {
+    if (step === 1) return `${FIN.num(t, 0)}. yıl`;
+    const months = Math.round(t * 12);
+    return months % 12 === 0 ? `${months / 12}. yıl` : `${months}. ay`;
   }
 
-  function compareTable() {
-    // Aynı parametrelerle tüm ülkelerde 1 birim paranın nominal ve reel büyümesi
+  function render() {
+    const c = FIN.byIso[S.country], ccy = c.ccy, r = compute();
+    const realCls = r.realGain >= 0 ? 'pos' : 'neg';
+    document.getElementById('tvmKpis').innerHTML = `
+      <div class="kpi big"><span>Faiz geliri (${FIN.num(S.years, S.years % 1 ? 2 : 0)} yıl${S.tax ? ', vergi sonrası' : ''})</span><b>${FIN.money(r.netInt, ccy)}</b></div>
+      <div class="kpi"><span>Vade sonu toplam</span><b>${FIN.money(r.fv, ccy)}</b></div>
+      ${S.tax ? `<div class="kpi"><span>Brüt faiz / vergi</span><b>${FIN.money(r.grossInt, ccy)} / ${FIN.money(r.grossInt - r.netInt, ccy)}</b></div>` : ''}
+      <div class="kpi"><span>Efektif yıllık faiz</span><b>${FIN.pct(r.ear * 100)}</b></div>
+      <div class="kpi"><span>Yıllık enflasyon</span><b>${FIN.pct(S.infl)}</b></div>
+      <div class="kpi big2 ${realCls}"><span>Enflasyondan arındırılmış vade sonu değer (bugünün parasıyla)</span><b>${FIN.money(r.realFv, ccy)}</b></div>
+      <div class="kpi ${realCls}"><span>Reel kazanç / kayıp</span><b>${FIN.money(r.realGain, ccy)}</b></div>
+      <div class="kpi ${realCls}"><span>Reel yıllık getiri</span><b>${FIN.pct(r.realAnn * 100)}</b></div>
+      <div class="kpi"><span>Enflasyonun erittiği</span><b>${FIN.money(r.lossToInfl, ccy)}</b></div>`;
+    document.getElementById('tvmVerdict').innerHTML = r.realGain >= 0
+      ? `<div class="verdict pos">✅ Bu mevduat enflasyonu yeniyor: paranızın alım gücü yılda yaklaşık <b>%${FIN.num(r.realAnn * 100)}</b> artıyor.</div>`
+      : `<div class="verdict neg">⚠️ Bu mevduat enflasyonun gerisinde: faiz gelirine rağmen alım gücünüz yılda yaklaşık <b>%${FIN.num(-r.realAnn * 100)}</b> eriyor.</div>`;
+    document.getElementById('tvmTable').innerHTML = `<table class="tbl"><thead><tr><th>Dönem</th><th>Başlangıç</th><th>Faiz</th>${S.tax ? '<th>Vergi</th>' : ''}<th>Dönem sonu</th><th>Enflasyondan arındırılmış</th></tr></thead><tbody>
+      ${r.rows.map(x => `<tr><td>${periodLabel(x.t, r.step)}</td><td>${FIN.money(x.start, ccy)}</td><td>${FIN.money(x.gross, ccy)}</td>${S.tax ? `<td>${FIN.money(x.tax, ccy)}</td>` : ''}<td><b>${FIN.money(x.end, ccy)}</b></td><td class="${x.real >= S.amount ? 'pos' : 'neg'}">${FIN.money(x.real, ccy)}</td></tr>`).join('')}
+      <tr class="total"><td>Toplam</td><td></td><td>${FIN.money(r.grossInt, ccy)}</td>${S.tax ? `<td>${FIN.money(r.grossInt - r.netInt, ccy)}</td>` : ''}<td><b>${FIN.money(r.fv, ccy)}</b></td><td class="${realCls}"><b>${FIN.money(r.realFv, ccy)}</b></td></tr>
+      </tbody></table>`;
+    S._last = { r, ccy };
+    renderCompare();
+  }
+
+  function renderCompare() {
+    const Y = S.years;
     const list = FIN.COUNTRIES.map(c => {
-        const r = FIN.rate(c.iso2, S.source), inf = FIN.rate(c.iso2, 'inflation');
-        if (!r) return null;
-        const nom = Math.pow(1 + r.value / 100 / S.freq, S.freq * S.years);
-        const real = inf ? nom / Math.pow(1 + inf.value / 100, S.years) : NaN;
-        return { c, r: r.value, inf: inf ? inf.value : NaN, nom, real, live: r.live };
-      }).filter(Boolean).sort((a, b) => (b.real || -1e9) - (a.real || -1e9));
-    return `<table class="tbl compact"><thead><tr><th>Ülke</th><th>Faiz</th><th>Enflasyon</th><th>${S.years} yıl sonra nominal ×</th><th>Reel ×</th><th>Reel yıllık</th></tr></thead><tbody>
-      ${list.map(x => `<tr class="${x.c.iso2 === S.country ? 'hl' : ''}"><td>${x.c.flag} ${FIN.esc(x.c.name)}</td><td>${FIN.pct(x.r)}${x.live ? '' : ' ⚠️'}</td><td>${FIN.pct(x.inf)}</td>
-      <td>${FIN.num(x.nom, 3)}</td><td class="${x.real >= 1 ? 'pos' : 'neg'}">${FIN.num(x.real, 3)}</td><td class="${x.real >= 1 ? 'pos' : 'neg'}">${FIN.pct((Math.pow(x.real, 1 / S.years) - 1) * 100)}</td></tr>`).join('')}
-    </tbody></table>
-    <p class="muted small">Reel çarpan = nominal büyüme ÷ (1 + son yıllık enflasyon)^yıl. Enflasyon World Bank'ın en son yıllık verisidir; geleceğe dair tahmin değildir. ⚠️ = yedek tablo değeri.</p>`;
+      const r = FIN.rate(c.iso2, 'bank'), inf = FIN.rate(c.iso2, 'inflation');
+      if (!r) return null;
+      const m = r.comp || 1;
+      const nom = Math.pow(1 + r.value / 100 * (1 - S.tax / 100) / m, Y * m);
+      const real = inf ? nom / Math.pow(1 + inf.value / 100, Y) : NaN;
+      return { c, r, inf, nom, real };
+    }).filter(Boolean).sort((a, b) => (b.real || -9) - (a.real || -9));
+    document.getElementById('tvmCompare').innerHTML = `<table class="tbl compact"><thead><tr><th>Ülke</th><th>Banka / ürün</th><th>Faiz</th><th>Enflasyon</th><th>Faiz geliri (%)</th><th>Reel yıllık getiri</th></tr></thead><tbody>
+      ${list.map(x => `<tr class="${x.c.iso2 === S.country ? 'hl' : ''}"><td><a href="#" data-pick="${x.c.iso2}">${x.c.flag} ${FIN.esc(x.c.name)}</a></td>
+        <td class="left">${x.r.bank ? FIN.esc(x.r.src) : '<span class="muted">ülke ortalaması</span>'}</td><td>${FIN.pct(x.r.value)}</td><td>${x.inf ? FIN.pct(x.inf.value) : '—'}</td>
+        <td>${FIN.pct((x.nom - 1) * 100)}</td><td class="${x.real >= 1 ? 'pos' : 'neg'}"><b>${Number.isFinite(x.real) ? FIN.pct((Math.pow(x.real, 1 / Y) - 1) * 100) : '—'}</b></td></tr>`).join('')}
+      </tbody></table>
+      <p class="muted small">Seçili süre (${FIN.num(Y, Y % 1 ? 2 : 0)} yıl) ve vergi oranıyla. Satıra tıklayarak ülkeyi seçebilirsiniz.</p>`;
   }
 
-  function renderResults() {
-    const c = FIN.byIso[S.country];
-    const r = compute();
-    const ccy = c.ccy;
-    const kpis = [];
-    if (S.mode === 'fv') kpis.push(['Gelecek değer', FIN.money(r.fv, ccy), 'big']);
-    if (S.mode === 'pv') kpis.push(['Bugün yatırılması gereken', FIN.money(r.pv, ccy), 'big']);
-    if (S.mode === 'pmt') kpis.push([`Gereken ${FREQS.find(f => f[0] === S.freq)[1].toLowerCase()} ödeme`, FIN.money(r.pmt, ccy), 'big']);
-    kpis.push(['Toplam yatırılan', FIN.money(r.pv + r.totPmt, ccy)]);
-    kpis.push(['Brüt faiz geliri', FIN.money(r.totInt, ccy)]);
-    if (S.tax) kpis.push(['Vergi (stopaj)', FIN.money(r.totTax, ccy)]);
-    kpis.push(['Efektif yıllık faiz', FIN.pct(r.ear * 100) + (S.tax ? ` (net ${FIN.pct(r.earNet * 100)})` : '')]);
-    if (S.inflOn) {
-      kpis.push(['Bugünkü alım gücüyle', FIN.money(r.realFv, ccy)]);
-      kpis.push(['Reel yıllık getiri', FIN.pct(r.realRate * 100), r.realRate >= 0 ? 'pos' : 'neg']);
-    }
-    document.getElementById('tvmKpis').innerHTML = kpis.map(([k, v, cls]) => `<div class="kpi ${cls || ''}"><span>${k}</span><b>${v}</b></div>`).join('');
-
-    const pts = r.rows.filter((x, idx) => r.rows.length < 400 || idx % Math.ceil(r.rows.length / 400) === 0 || idx === r.rows.length - 1);
-    const series = [
-      { name: 'Bakiye (nominal)', color: '#2563eb', fill: true, points: [[0, r.pv], ...pts.map(x => [x.t, x.end])] },
-      { name: 'Yatırılan ana para', color: '#64748b', dash: true, points: [[0, r.pv], ...pts.map(x => [x.t, x.invested])] }
-    ];
-    if (S.inflOn) series.push({ name: 'Reel değer (bugünün parası)', color: '#f59e0b', points: [[0, r.pv], ...pts.map(x => [x.t, x.real])] });
-    document.getElementById('tvmChart').innerHTML = FIN.lineChart(series, { ccy });
-
-    const rows = S.view === 'year' ? yearly(r.rows, r.m) : r.rows;
-    const lbl = S.view === 'year' ? 'Yıl' : 'Dönem';
-    document.getElementById('tvmTable').innerHTML = `<table class="tbl"><thead><tr><th>${lbl}</th><th>Başlangıç</th><th>Ödeme</th><th>Faiz</th>${S.tax ? '<th>Vergi</th>' : ''}<th>Bitiş bakiyesi</th>${S.inflOn ? '<th>Reel değer</th>' : ''}</tr></thead><tbody>
-      ${rows.map(x => `<tr><td>${x.k}</td><td>${FIN.money(x.start, ccy)}</td><td>${FIN.money(x.pmt, ccy)}</td><td>${FIN.money(x.gross, ccy)}</td>${S.tax ? `<td>${FIN.money(x.tax, ccy)}</td>` : ''}<td><b>${FIN.money(x.end, ccy)}</b></td>${S.inflOn ? `<td>${FIN.money(x.real, ccy)}</td>` : ''}</tr>`).join('')}
-    </tbody></table>`;
-    S._last = { r, rows, lbl, ccy };
-    document.getElementById('tvmCompare').innerHTML = compareTable();
-  }
-
-  function readInputs() {
-    S.mode = document.querySelector('input[name=tvmMode]:checked').value;
-    S.amount = FIN.val('tvmAmount'); S.pmt = FIN.val('tvmPmt'); S.target = FIN.val('tvmTarget');
-    S.years = Math.max(1 / 12, FIN.val('tvmYears')); S.freq = +document.getElementById('tvmFreq').value;
-    S.tax = FIN.val('tvmTax'); S.inflOn = document.getElementById('tvmInflOn').checked;
-    S.rate = FIN.val('tvmRate'); S.infl = FIN.val('tvmInfl');
-    FIN.$$('.mode-fv').forEach(e => e.hidden = S.mode !== 'fv');
-    FIN.$$('.mode-target').forEach(e => e.hidden = S.mode === 'fv');
-    FIN.$$('.mode-amount').forEach(e => e.hidden = S.mode === 'pv');
-    FIN.$$('.ccyTag').forEach(e => e.textContent = FIN.byIso[S.country].ccy);
+  function read() {
+    S.amount = FIN.val('tvmAmount'); S.years = Math.max(1 / 12, FIN.val('tvmYears'));
+    S.tax = FIN.val('tvmTax'); S.rate = FIN.val('tvmRate'); S.infl = FIN.val('tvmInfl');
   }
 
   FIN.register({
     id: 'tvm', icon: '⏳', title: 'Paranın Zaman Değeri',
     render: () => `
       <header class="mod-head"><h1>⏳ Paranın Zaman Değeri</h1>
-        <p>Ülkeyi seçin; faiz oranı internetten otomatik gelir (dilerseniz üzerine yazın). Tutarı ve süreyi ayarlayın, dönem dönem hesap tablosunu görün.</p></header>
+        <p>Ülkeyi seçin: o ülkenin büyük bir bankasının mevduat faizi ve ülkenin enflasyonu otomatik gelir. Tutarı ve süreyi girin; faiz gelirini ve enflasyondan arındırılmış değeri görün.</p></header>
       <div class="grid2">
         <section class="card">
           <h2>Girdiler</h2>
-          <label>Ülke<select id="tvmCountry">${FIN.countryOptions(S.country)}</select></label>
-          <label>Faiz kaynağı<select id="tvmSource">${SOURCES.map(([v, t]) => `<option value="${v}" ${v === S.source ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
-          <label>Yıllık nominal faiz (%)<input id="tvmRate" type="number" step="0.01"></label>
+          <label>Ülke<select id="tvmCountry">${countrySelect()}</select></label>
+          <label>Tutar (<span class="ccyTag"></span>)<input id="tvmAmount" type="number" step="any" value="${S.amount}"></label>
+          <label>Süre (yıl)<input id="tvmYears" type="number" step="0.25" min="0.08" value="${S.years}"></label>
+          <label>Banka mevduat faizi (yıllık brüt %)<input id="tvmRate" type="number" step="0.01"></label>
           <div class="hint" id="tvmRateInfo"></div>
-          <button class="link" id="tvmReset" type="button">↺ İnternetteki değere dön</button>
-          <div class="seg">
-            <label><input type="radio" name="tvmMode" value="fv" ${S.mode === 'fv' ? 'checked' : ''}> Gelecek değer</label>
-            <label><input type="radio" name="tvmMode" value="pv" ${S.mode === 'pv' ? 'checked' : ''}> Bugünkü değer</label>
-            <label><input type="radio" name="tvmMode" value="pmt" ${S.mode === 'pmt' ? 'checked' : ''}> Hedef için düzenli ödeme</label>
-          </div>
-          <label class="mode-amount">Başlangıç tutarı (<span class="ccyTag"></span>)<input id="tvmAmount" type="number" step="any" value="${S.amount}"></label>
-          <label class="mode-fv">Her dönem ek ödeme (<span class="ccyTag"></span>)<input id="tvmPmt" type="number" step="any" value="${S.pmt}"></label>
-          <label class="mode-target">Hedef tutar (<span class="ccyTag"></span>)<input id="tvmTarget" type="number" step="any" value="${S.target}"></label>
-          <div class="row2">
-            <label>Süre (yıl)<input id="tvmYears" type="number" step="0.25" min="0.08" value="${S.years}"></label>
-            <label>Faiz/ödeme dönemi<select id="tvmFreq">${FREQS.map(([v, t]) => `<option value="${v}" ${v === S.freq ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
-          </div>
-          <label>Faiz geliri vergisi / stopaj (%)<input id="tvmTax" type="number" step="0.5" value="${S.tax}"></label>
-          <label class="check"><input id="tvmInflOn" type="checkbox" ${S.inflOn ? 'checked' : ''}> Enflasyona göre reel değeri göster</label>
-          <label>Yıllık enflasyon varsayımı (%)<input id="tvmInfl" type="number" step="0.1"></label>
+          <label>Yıllık enflasyon (%)<input id="tvmInfl" type="number" step="0.1"></label>
           <div class="hint" id="tvmInflInfo"></div>
+          <label>Faiz geliri vergisi / stopaj (%)<input id="tvmTax" type="number" step="0.5" value="${S.tax}"></label>
+          <button class="link" id="tvmReset" type="button">↺ Otomatik değerlere dön</button>
         </section>
         <section class="card">
           <h2>Sonuç</h2>
+          <div id="tvmVerdict"></div>
           <div class="kpis" id="tvmKpis"></div>
-          <div id="tvmChart"></div>
         </section>
       </div>
       <section class="card">
-        <div class="card-head"><h2>Hesap tablosu</h2>
-          <div><select id="tvmView"><option value="year" ${S.view === 'year' ? 'selected' : ''}>Yıllık özet</option><option value="period" ${S.view === 'period' ? 'selected' : ''}>Her dönem</option></select>
-          <button id="tvmCsv" type="button">⬇ CSV / Excel</button></div></div>
+        <div class="card-head"><h2>Hesap tablosu</h2><button id="tvmCsv" type="button">⬇ CSV / Excel</button></div>
         <div class="scroll" id="tvmTable"></div>
       </section>
-      <section class="card"><h2>Ülkeler arası karşılaştırma</h2><p class="muted small">Aynı süre ve dönem ayarıyla, seçili faiz kaynağına göre her ülkede paranın nominal ve enflasyondan arındırılmış büyümesi.</p><div class="scroll" id="tvmCompare"></div></section>`,
+      <section class="card"><h2>Ülkeler arası karşılaştırma</h2><div class="scroll" id="tvmCompare"></div></section>`,
     mount: (root) => {
-      const recalc = () => { readInputs(); renderResults(); };
+      const go = () => { read(); render(); };
       root.addEventListener('input', (e) => {
         if (e.target.id === 'tvmRate') S.manual = true;
         if (e.target.id === 'tvmInfl') S.inflManual = true;
-        if (e.target.id === 'tvmRate' || e.target.id === 'tvmInfl') syncInfoOnly();
-        recalc();
+        go();
       });
       root.addEventListener('change', (e) => {
-        if (e.target.id === 'tvmCountry') { S.country = e.target.value; S.manual = false; S.inflManual = false; syncRate(); }
-        if (e.target.id === 'tvmSource') { S.source = e.target.value; S.manual = false; syncRate(); }
-        if (e.target.id === 'tvmView') S.view = e.target.value;
-        recalc();
+        if (e.target.id === 'tvmCountry') { S.country = e.target.value; S.manual = S.inflManual = false; syncRate(); }
+        go();
       });
-      document.getElementById('tvmReset').onclick = () => { S.manual = false; S.inflManual = false; syncRate(); recalc(); };
+      root.addEventListener('click', (e) => {
+        const p = e.target.closest('[data-pick]');
+        if (!p) return;
+        e.preventDefault(); S.country = p.dataset.pick; S.manual = S.inflManual = false;
+        document.getElementById('tvmCountry').value = S.country; syncRate(); go(); window.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+      document.getElementById('tvmReset').onclick = () => { S.manual = S.inflManual = false; syncRate(); go(); };
       document.getElementById('tvmCsv').onclick = () => {
-        const { rows, lbl, ccy } = S._last;
-        const c = FIN.byIso[S.country];
-        FIN.downloadCsv(`zaman-degeri-${c.iso2}.csv`, [
-          ['Ülke', c.name, 'Para birimi', ccy, 'Faiz %', S.rate, 'Süre (yıl)', S.years],
-          [lbl, 'Başlangıç', 'Ödeme', 'Faiz', 'Vergi', 'Bitiş bakiyesi', 'Reel değer'],
-          ...rows.map(x => [x.k, x.start, x.pmt, x.gross, x.tax, x.end, x.real])
+        const { r, ccy } = S._last, c = FIN.byIso[S.country], b = FIN.rate(S.country, 'bank');
+        FIN.downloadCsv(`mevduat-${c.iso2}.csv`, [
+          ['Ülke', c.name, 'Banka', b ? b.src : '', 'Faiz %', S.rate, 'Enflasyon %', S.infl, 'Süre (yıl)', S.years, 'Para birimi', ccy],
+          ['Dönem', 'Başlangıç', 'Faiz', 'Vergi', 'Dönem sonu', 'Enflasyondan arındırılmış'],
+          ...r.rows.map(x => [periodLabel(x.t, r.step), x.start, x.gross, x.tax, x.end, x.real]),
+          ['Toplam', '', r.grossInt, r.grossInt - r.netInt, r.fv, r.realFv]
         ]);
       };
-      function syncInfoOnly() {
-        const info = document.getElementById('tvmRateInfo');
-        if (S.manual && info) info.innerHTML = '✍️ Elle girildi · İnternetteki: ' + FIN.rateLabel(FIN.rate(S.country, S.source));
-      }
-      syncRate(); recalc();
+      syncRate(); go();
     },
-    onData: () => { syncRate(); readInputs(); renderResults(); }
+    onData: () => { syncRate(); read(); render(); }
   });
 })();

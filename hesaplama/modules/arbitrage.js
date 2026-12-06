@@ -1,12 +1,12 @@
 // Modül: Faiz Arbitrajı (bir ülkeden borç al, başka bir ülkede faize yatır)
 (() => {
   const S = {
-    a: 'JP', b: 'TR', srcA: 'policy', srcB: 'policy', sprA: 1.5, sprB: 0,
+    a: 'JP', b: 'TR', srcA: 'policy', srcB: 'bank', sprA: 1.5, sprB: 0,
     rA: null, rB: null, manA: false, manB: false,
     amount: 1000000, months: 12, spot: null, manSpot: false,
     fxCost: 0.2, tax: 0, scen: 'ppp', manualDep: 10, fwd: null
   };
-  const SOURCES = [['policy', 'Politika faizi'], ['deposit', 'Mevduat faizi'], ['lending', 'Kredi faizi']];
+  const SOURCES = [['bank', 'Banka mevduat faizi'], ['policy', 'Politika faizi'], ['deposit', 'Mevduat faizi'], ['lending', 'Kredi faizi']];
   const ccyA = () => FIN.byIso[S.a].ccy, ccyB = () => FIN.byIso[S.b].ccy;
 
   function baseRate(iso, src, spr) { const r = FIN.rate(iso, src); return r ? r.value + spr : null; }
