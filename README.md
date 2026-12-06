@@ -35,3 +35,17 @@ is never exposed to the browser.
   directives and to flag that it is not a licensed financial advisor;
   review this against your actual compliance requirements before shipping
   to real users.
+
+## Finansal Hesaplama (`/hesaplama`)
+
+Standalone, modular calculator site served at `/hesaplama/`.
+
+- `hesaplama/modules/tvm.js` — Paranın zaman değeri (FV / PV / hedef için düzenli ödeme), yıllık/dönemlik hesap tablosu, CSV dışa aktarma, enflasyona göre reel değer, ülkeler arası karşılaştırma.
+- `hesaplama/modules/arbitrage.js` — Faiz arbitrajı / carry trade: borç ülkesi vs yatırım ülkesi, başabaş kur, teorik forward (CIP), kur senaryoları, tüm ülkeler fırsat taraması.
+- `hesaplama/modules/upcoming.js` — planned modules (mortgage, off-plan installments, rent-covered mortgage). Add a new module by creating a file that calls `FIN.register({ id, icon, title, render, mount, onData })` and including it in `hesaplama/index.html`.
+
+Live data:
+- Policy rates: BIS `WS_CBPOL` via `GET /api/rates` (`api/rates.js`, cached 6 h at the edge).
+- Deposit / lending rates and CPI inflation: World Bank API (fetched in the browser, latest annual value).
+- FX: open.er-api.com (fallback: Frankfurter / ECB).
+- If a source is unreachable, `hesaplama/data/countries.js` fallback rates are used and marked with ⚠️.

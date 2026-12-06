@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Finansal Hesaplama</title>
+<link rel="stylesheet" href="/hesaplama/style.css">
+</head>
+<body>
+<div class="layout">
+  <aside class="side">
+    <div class="brand">📊 Finansal<br><small>Hesaplama Merkezi</small></div>
+    <nav id="nav"></nav>
+    <div class="side-foot">Veriler: BIS · World Bank · open.er-api<br>Bilgilendirme amaçlıdır, yatırım tavsiyesi değildir.</div>
+  </aside>
+  <main>
+    <div class="status" id="dataStatus"></div>
+    <div id="view"></div>
+  </main>
+</div>
+<script src="/hesaplama/data/countries.js"></script>
+<script src="/hesaplama/core.js"></script>
+<script src="/hesaplama/modules/tvm.js"></script>
+<script src="/hesaplama/modules/arbitrage.js"></script>
+<script src="/hesaplama/modules/upcoming.js"></script>
+<script>FIN.start();</script>
+</body>
+</html>
