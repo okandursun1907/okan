@@ -50,9 +50,10 @@
     const realFv = fv / Math.pow(1 + pi, Y);
     // Dolar
     const spot = S.spot, fxEnd = spot * Math.pow(1 + dep, Y);
-    const usdStart = P / spot, usdEnd = fv / fxEnd;
+    const usdStart = P / spot, usdEnd = realFv / fxEnd, usdEndNom = fv / fxEnd;
     const us = FIN.rate('US', 'bank');
-    const usdAlt = usdStart * Math.pow(1 + (us ? us.value : 0) / 100 * (1 - ((taxOf('US') || {}).rate || 0) / 100), Y);
+    const usInf = FIN.rate('US', 'inflation');
+    const usdAlt = usdStart * Math.pow(1 + (us ? us.value : 0) / 100 * (1 - ((taxOf('US') || {}).rate || 0) / 100), Y) / Math.pow(1 + (usInf ? usInf.value : 0) / 100, Y);
     // Tablo
     const step = Y * m <= 60 ? 1 / m : 1;
     const rows = [];
@@ -60,7 +61,8 @@
     const pushRow = (tt, end) => {
       const gross = (end - prev) / (1 - t || 1);
       const fx = spot * Math.pow(1 + dep, tt);
-      rows.push({ t: tt, start: prev, gross, tax: gross * t, end, real: end / Math.pow(1 + pi, tt), fx, usd: end / fx });
+      const real = end / Math.pow(1 + pi, tt);
+      rows.push({ t: tt, start: prev, gross, tax: gross * t, end, real, fx, usd: real / fx });
       prev = end;
     };
     for (let tt = step; tt <= Y + 1e-9; tt += step) pushRow(tt, P * Math.pow(1 + iNet, tt * m));
@@ -68,7 +70,7 @@
     return {
       m, fv, grossInt, taxAmt, netInt, realFv, realGain: realFv - P, realAnn: Math.pow(realFv / P, 1 / Y) - 1,
       ear: Math.pow(1 + i, m) - 1, lossToInfl: fv - realFv, rows, step,
-      spot, fxEnd, usdStart, usdEnd, usdGain: usdEnd - usdStart, usdAnn: Math.pow(usdEnd / usdStart, 1 / Y) - 1, usdAlt, usRate: us ? us.value : 0
+      spot, fxEnd, usdStart, usdEnd, usdEndNom, usdGain: usdEnd - usdStart, usdAnn: Math.pow(usdEnd / usdStart, 1 / Y) - 1, usdAlt, usRate: us ? us.value : 0
     };
   }
 
@@ -96,20 +98,20 @@
     document.getElementById('tvmUsd').innerHTML = !usdOk ? '<p class="neg">Dolar kuru alınamadı – kuru elle girin.</p>' : `
       <div class="kpis">
         <div class="kpi"><span>Vade başı dolar değeri</span><b>${FIN.money(r.usdStart, 'USD')}</b><small>kur ${FIN.num(r.spot, 4)}</small></div>
-        <div class="kpi ${cls(r.usdGain)}"><span>Vade sonu dolar değeri (tahmin)</span><b>${FIN.money(r.usdEnd, 'USD')}</b><small>tahmini kur ${FIN.num(r.fxEnd, 4)}</small></div>
-        <div class="kpi ${cls(r.usdGain)}"><span>Dolar bazında kazanç / kayıp</span><b>${FIN.money(r.usdGain, 'USD')}</b></div>
-        <div class="kpi ${cls(r.usdAnn)}"><span>Dolar bazında yıllık getiri</span><b>${FIN.pct(r.usdAnn * 100)}</b></div>
-        ${C !== 'USD' ? `<div class="kpi"><span>Aynı para ABD'de dolar mevduatında (%${FIN.num(r.usRate)})</span><b>${FIN.money(r.usdAlt, 'USD')}</b></div>
+        <div class="kpi ${cls(r.usdGain)}"><span>Vade sonu dolar değeri (enflasyondan arındırılmış, tahmin)</span><b>${FIN.money(r.usdEnd, 'USD')}</b><small>tahmini kur ${FIN.num(r.fxEnd, 4)} · nominal tutarla: ${FIN.money(r.usdEndNom, 'USD')}</small></div>
+        <div class="kpi ${cls(r.usdGain)}"><span>Dolar bazında reel kazanç / kayıp</span><b>${FIN.money(r.usdGain, 'USD')}</b></div>
+        <div class="kpi ${cls(r.usdAnn)}"><span>Dolar bazında reel yıllık getiri</span><b>${FIN.pct(r.usdAnn * 100)}</b></div>
+        ${C !== 'USD' ? `<div class="kpi"><span>Aynı para ABD'de dolar mevduatında (%${FIN.num(r.usRate)}, ABD enflasyonundan arındırılmış)</span><b>${FIN.money(r.usdAlt, 'USD')}</b></div>
         <div class="kpi ${cls(r.usdEnd - r.usdAlt)}"><span>Fark (bu ülke − dolar mevduatı)</span><b>${FIN.money(r.usdEnd - r.usdAlt, 'USD')}</b></div>` : ''}
       </div>
       ${C !== 'USD' ? `<div class="verdict ${cls(r.usdEnd - r.usdAlt)}">${r.usdEnd >= r.usdAlt
         ? `✅ Kur son ${FIN.FX_YEARS} yılın ortalaması kadar değişirse, ${C} mevduatı dolar bazında dolar mevduatından <b>${FIN.money(r.usdEnd - r.usdAlt, 'USD')}</b> daha fazla kazandırır.`
         : `⚠️ Kur son ${FIN.FX_YEARS} yılın ortalaması kadar değişirse, yüksek faize rağmen ${C} mevduatı dolar bazında <b>${FIN.money(r.usdAlt - r.usdEnd, 'USD')}</b> daha az kazandırır.`}</div>
-        <p class="muted small">Tahmin: ${C}, dolara karşı yılda %${FIN.num(S.dep)} değişir varsayımı (son ${FIN.FX_YEARS} yılın ortalaması). Geçmiş kur hareketi geleceği garanti etmez.</p>` : ''}`;
+        <p class="muted small">Dolar değeri, vade sonundaki <b>enflasyondan arındırılmış</b> tutarın tahmini kura bölünmesiyle bulunur (temkinli yaklaşım: hem enflasyon hem kur kaybı düşülür). Tahmin: ${C}, dolara karşı yılda %${FIN.num(S.dep)} değişir (son ${FIN.FX_YEARS} yılın ortalaması). Geçmiş kur hareketi geleceği garanti etmez.</p>` : ''}`;
     document.getElementById('tvmVerdict').innerHTML = r.realGain >= 0
       ? `<div class="verdict pos">✅ Vergi sonrası bu mevduat enflasyonu yeniyor: alım gücünüz yılda yaklaşık <b>%${FIN.num(r.realAnn * 100)}</b> artıyor.</div>`
       : `<div class="verdict neg">⚠️ Vergi sonrası bu mevduat enflasyonun gerisinde: alım gücünüz yılda yaklaşık <b>%${FIN.num(-r.realAnn * 100)}</b> eriyor.</div>`;
-    document.getElementById('tvmTable').innerHTML = `<table class="tbl"><thead><tr><th>Dönem</th><th>Başlangıç</th><th>Brüt faiz</th><th>Vergi</th><th>Dönem sonu (net)</th><th>Enflasyondan arındırılmış</th><th>Tahmini kur</th><th>Dolar karşılığı</th></tr></thead><tbody>
+    document.getElementById('tvmTable').innerHTML = `<table class="tbl"><thead><tr><th>Dönem</th><th>Başlangıç</th><th>Brüt faiz</th><th>Vergi</th><th>Dönem sonu (net)</th><th>Enflasyondan arındırılmış</th><th>Tahmini kur</th><th>Dolar karşılığı (reel)</th></tr></thead><tbody>
       <tr><td>Vade başı</td><td></td><td></td><td></td><td><b>${FIN.money(S.amount, C)}</b></td><td>${FIN.money(S.amount, C)}</td><td>${FIN.num(r.spot, 4)}</td><td>${FIN.money(r.usdStart, 'USD')}</td></tr>
       ${r.rows.map(x => `<tr><td>${periodLabel(x.t, r.step)}</td><td>${FIN.money(x.start, C)}</td><td>${FIN.money(x.gross, C)}</td><td class="neg">${FIN.money(x.tax, C)}</td><td><b>${FIN.money(x.end, C)}</b></td><td class="${cls(x.real - S.amount)}">${FIN.money(x.real, C)}</td><td>${FIN.num(x.fx, 4)}</td><td class="${cls(x.usd - r.usdStart)}">${FIN.money(x.usd, 'USD')}</td></tr>`).join('')}
       <tr class="total"><td>Toplam</td><td></td><td>${FIN.money(r.grossInt, C)}</td><td>${FIN.money(r.taxAmt, C)}</td><td><b>${FIN.money(r.fv, C)}</b></td><td class="${cls(r.realGain)}"><b>${FIN.money(r.realFv, C)}</b></td><td>${FIN.num(r.fxEnd, 4)}</td><td class="${cls(r.usdGain)}"><b>${FIN.money(r.usdEnd, 'USD')}</b></td></tr>
@@ -127,17 +129,17 @@
       const nom = Math.pow(1 + r.value / 100 * (1 - tx) / m, Y * m);
       const real = inf ? nom / Math.pow(1 + inf.value / 100, Y) : NaN;
       const dep = c.ccy === 'USD' ? 0 : depOf(c.ccy);
-      const usd = dep == null ? NaN : nom / Math.pow(1 + dep / 100, Y);
+      const usd = dep == null ? NaN : real / Math.pow(1 + dep / 100, Y);
       return { c, r, inf, tx, nom, real, dep, usd };
     }).filter(Boolean).sort((a, b) => (Number.isFinite(b.usd) ? b.usd : -9) - (Number.isFinite(a.usd) ? a.usd : -9));
     const ann = v => Number.isFinite(v) ? FIN.pct((Math.pow(v, 1 / Y) - 1) * 100) : '—';
-    document.getElementById('tvmCompare').innerHTML = `<table class="tbl compact"><thead><tr><th>Ülke</th><th>Banka</th><th>Faiz</th><th>Vergi</th><th>Net faiz geliri</th><th>Enflasyon</th><th>Reel yıllık</th><th>5 yıllık ort. kur değişimi</th><th>Dolar bazında yıllık</th></tr></thead><tbody>
+    document.getElementById('tvmCompare').innerHTML = `<table class="tbl compact"><thead><tr><th>Ülke</th><th>Banka</th><th>Faiz</th><th>Vergi</th><th>Net faiz geliri</th><th>Enflasyon</th><th>Reel yıllık</th><th>5 yıllık ort. kur değişimi</th><th>Dolar bazında reel yıllık</th></tr></thead><tbody>
       ${list.map(x => `<tr class="${x.c.iso2 === S.country ? 'hl' : ''}"><td><a href="#" data-pick="${x.c.iso2}">${x.c.flag} ${FIN.esc(x.c.name)}</a></td>
         <td class="left">${x.r.bank ? FIN.esc(x.r.src) : '<span class="muted">ülke ortalaması</span>'}</td><td>${FIN.pct(x.r.value)}</td><td>${FIN.pct(x.tx * 100, 1)}</td>
         <td>${FIN.pct((x.nom - 1) * 100)}</td><td>${x.inf ? FIN.pct(x.inf.value) : '—'}</td><td class="${x.real >= 1 ? 'pos' : 'neg'}">${ann(x.real)}</td>
         <td>${x.dep == null ? '—' : FIN.pct(x.dep)}</td><td class="${x.usd >= 1 ? 'pos' : 'neg'}"><b>${ann(x.usd)}</b></td></tr>`).join('')}
       </tbody></table>
-      <p class="muted small">Seçili süre (${FIN.num(Y, Y % 1 ? 2 : 0)} yıl) ile; her ülkenin kendi vergi oranı uygulanmıştır. "Dolar bazında yıllık": vergi sonrası faiz, kurun son ${FIN.FX_YEARS} yılın ortalaması kadar değişeceği varsayımıyla. Dolar bazında getiriye göre sıralı; satıra tıklayarak ülkeyi seçebilirsiniz.</p>`;
+      <p class="muted small">Seçili süre (${FIN.num(Y, Y % 1 ? 2 : 0)} yıl) ile; her ülkenin kendi vergi oranı uygulanmıştır. "Dolar bazında reel yıllık": vergi ve enflasyon sonrası tutar, kurun son ${FIN.FX_YEARS} yılın ortalaması kadar değişeceği varsayımıyla. Dolar bazında getiriye göre sıralı; satıra tıklayarak ülkeyi seçebilirsiniz.</p>`;
   }
 
   function read() {
@@ -205,7 +207,7 @@
         const { r, C } = S._last, c = FIN.byIso[S.country], b = FIN.rate(S.country, 'bank');
         FIN.downloadCsv(`mevduat-${c.iso2}.csv`, [
           ['Ülke', c.name, 'Banka', b ? b.src : '', 'Faiz %', S.rate, 'Vergi %', S.tax, 'Enflasyon %', S.infl, 'Süre (yıl)', S.years, 'USD kuru', S.spot, 'Yıllık kur değişimi %', S.dep],
-          ['Dönem', `Başlangıç (${C})`, 'Brüt faiz', 'Vergi', 'Dönem sonu (net)', 'Enflasyondan arındırılmış', 'Tahmini kur', 'Dolar karşılığı'],
+          ['Dönem', `Başlangıç (${C})`, 'Brüt faiz', 'Vergi', 'Dönem sonu (net)', 'Enflasyondan arındırılmış', 'Tahmini kur', 'Dolar karşılığı (reel)'],
           ['Vade başı', '', '', '', S.amount, S.amount, r.spot, r.usdStart],
           ...r.rows.map(x => [periodLabel(x.t, r.step), x.start, x.gross, x.tax, x.end, x.real, x.fx, x.usd]),
           ['Toplam', '', r.grossInt, r.taxAmt, r.fv, r.realFv, r.fxEnd, r.usdEnd]

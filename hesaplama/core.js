@@ -252,7 +252,10 @@ FIN.route = () => {
   const id = (location.hash || '').replace('#', '');
   const m = live.find(x => x.id === id) || live[0];
   FIN.$$('#nav a').forEach(a => a.classList.toggle('active', a.dataset.id === m.id));
-  const view = document.getElementById('view');
+  // Eski modülün olay dinleyicilerini temizlemek için kapsayıcıyı yenisiyle değiştir
+  const old = document.getElementById('view');
+  const view = old.cloneNode(false);
+  old.replaceWith(view);
   view.innerHTML = m.render();
   document.title = m.title + ' · Finansal Hesaplama';
   m.mount && m.mount(view);
